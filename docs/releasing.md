@@ -12,8 +12,8 @@ checksum. See
 The app requires macOS 14 or later on Apple Silicon. Whisper models are not
 bundled; the first run downloads the model the user chooses.
 
-`master` is the default branch. There are no release tags yet; the first
-production release version is `1.0.0` and its tag is `v1.0.0`.
+`master` is the default branch. Releases use semantic versioning tags such
+as `v1.0.1`; `git describe --tags --abbrev=0` supplies the build version.
 
 ## Agent approval boundary
 
@@ -86,7 +86,7 @@ After the workflow changes are on `master`, get explicit approval and run
 such as `0.1.0` and leave **publish** off. The workflow signs, notarizes, and
 staples the app and DMG but uploads the DMG as a workflow artifact instead of
 creating a release. Download that artifact, mount it, launch the app, and test
-a dictation before creating the first tag, `v1.0.0`.
+a dictation before creating the release tag.
 
 ## Local signed DMG
 
@@ -105,9 +105,10 @@ app zip or DMG.
 
 ## Versioning
 
-Tags are numeric: `v1`, `v1.2`, or `v1.2.3`. The tag, without the leading
-`v`, becomes both `CFBundleShortVersionString` and `CFBundleVersion`. Do not
-add prerelease suffixes until the bundle version is passed separately.
+Release tags use semantic versioning: `vMAJOR.MINOR.PATCH` (for example
+`v1.0.1`). The tag, without the leading `v`, becomes both
+`CFBundleShortVersionString` and `CFBundleVersion`. Do not add prerelease
+suffixes until the bundle version is passed separately.
 
 ## Troubleshooting
 

@@ -201,26 +201,13 @@ public enum Daemon {
         monitor.onHealthChange = { health in
             MainActor.assumeIsolated { menuBar.setHotkeyHealth(health) }
         }
-        // Load the model behind the menu-bar icon, so a first launch that
-        // downloads it shows "loading model…" instead of nothing. The hotkey
-        // starts only once the model is ready, so a press never reaches an
-        // unloaded transcriber. A failed load (offline first run) retries
-        // with backoff rather than exiting: the login item does not relaunch.
-        menuBar.setHotkeyHealth(.modelLoading)
-        Task { @MainActor in
-            var retryDelay: UInt64 = 30
-            while true {
-                do {
-                    try await transcriber.warmUp()
-                    break
-                } catch {
-                    Log.error("\(StartupFailure.warmupFailed(error).message); retrying in \(retryDelay)s")
-                    menuBar.setHotkeyHealth(.modelFailed)
-                    try? await Task.sleep(nanoseconds: retryDelay * 1_000_000_000)
-                    retryDelay = min(retryDelay * 2, 600)
-                    menuBar.setHotkeyHealth(.modelLoading)
-                }
-            }
+        // Load the model behind the menu-bar icon through the switcher, so
+        // the startup load and any model change are serialized. The hotkey
+        // starts only once a model is ready, so a press never reaches an
+        // unloaded transcriber. A failed initial load (offline first run)
+        // retries with backoff rather than exiting: the login item does not
+        // relaunch.
+        switcher.onFirstReady = {
             do {
                 try startHotkey(monitor, menuBar: menuBar) { event in
                     controller.handle(event)
@@ -230,6 +217,7 @@ public enum Daemon {
                 menuBar.setHotkeyHealth(.tapDisabled)
             }
         }
+        switcher.start()
 
         let sigint = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
         sigint.setEventHandler {

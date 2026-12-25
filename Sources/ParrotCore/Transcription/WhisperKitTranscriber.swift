@@ -51,8 +51,9 @@ package actor WhisperKitTranscriber: Transcriber {
             download: false
         )
         let loaded = try await WhisperKit(config)
-        // Replaced while loading (a model change during startup): drop it.
-        if retired {
+        // Replaced or canceled while loading (a model change during startup):
+        // drop it without leaving a pipeline behind.
+        if retired || Task.isCancelled {
             await loaded.unloadModels()
             return
         }
