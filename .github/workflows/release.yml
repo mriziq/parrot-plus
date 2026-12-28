@@ -32,7 +32,7 @@ jobs:
     # Intel runners; the arm64 macOS 15 pool has had no capacity (jobs
     # cancelled after 15 minutes without a runner). build-app.sh still
     # cross-builds the arm64 app and swift test runs natively here.
-    runs-on: macos-15-intel
+    runs-on: macos-14
     timeout-minutes: 90
     environment: release
     env:
