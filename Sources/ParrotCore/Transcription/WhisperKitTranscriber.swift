@@ -35,7 +35,11 @@ package actor WhisperKitTranscriber: Transcriber {
         let folder = try await WhisperKit.download(variant: whisperKitID, downloadBase: base) { p in
             progress?(p.fractionCompleted)
         }
-        try Task.checkCancellation()
+        // A download that finished just before cancellation is compiled
+        // anyway: the compile cannot be interrupted, and letting it finish
+        // prepares the model for the next selection instead of paying for it
+        // again. The post-load check drops the pipeline if this load was
+        // replaced or canceled.
         let config = WhisperKitConfig(
             model: whisperKitID,
             downloadBase: base,
@@ -51,8 +55,8 @@ package actor WhisperKitTranscriber: Transcriber {
             download: false
         )
         let loaded = try await WhisperKit(config)
-        // Replaced or canceled while loading (a model change during startup):
-        // drop it without leaving a pipeline behind.
+        // Replaced or canceled while loading: drop it without leaving a
+        // pipeline behind. The cache stays prepared.
         if retired || Task.isCancelled {
             await loaded.unloadModels()
             return

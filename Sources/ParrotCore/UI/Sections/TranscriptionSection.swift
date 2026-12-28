@@ -42,7 +42,7 @@ struct TranscriptionSection: View {
                     switch state.phase {
                     case .downloading(let fraction?):
                         ProgressView(value: fraction).frame(width: 80)
-                    case .downloading(nil), .loading:
+                    case .downloading(nil), .loading, .preparing:
                         ProgressView().controlSize(.small)
                     case .failed:
                         EmptyView()

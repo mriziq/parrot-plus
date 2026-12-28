@@ -152,6 +152,96 @@ final class ModelSwitcherTests: XCTestCase {
         XCTAssertEqual(menu.modelTitles.last, multi.id)
     }
 
+    func testPreparingStatusShowsWhileCompilingBehindActiveModel() async {
+        let base = model("whisper-base.en")
+        let small = model("whisper-small.en")
+        let log = EngineLog()
+        let baseEngine = MockEngine(modelID: base.id, name: "base", log: log)
+        let smallGate = Gate()
+        let smallEngine = MockEngine(
+            modelID: small.id,
+            name: "small",
+            log: log,
+            reportsDownloaded: true,
+            gate: smallGate
+        )
+        let menu = FakeMenu()
+        let status = ModelLoadStatus()
+
+        let switcher = ModelSwitcher(
+            model: base,
+            transcriber: baseEngine,
+            menuBar: menu,
+            status: status,
+            engineFactory: engines(baseEngine, smallEngine),
+            retryDelay: 0.001,
+            prepareGrace: 0.005,
+            prepareTick: 0.005
+        )
+        switcher.start()
+        await waitFor("base ready") { switcher.model.id == base.id && status.current == nil }
+
+        switcher.select(small.id)
+        await waitFor("preparing status") {
+            if case .preparing = status.current?.phase { return true }
+            return false
+        }
+        if case .preparing(let elapsed, let estimate) = status.current?.phase {
+            XCTAssertGreaterThanOrEqual(elapsed, 0)
+            XCTAssertEqual(estimate, 40)
+        } else {
+            XCTFail("expected preparing phase")
+        }
+        XCTAssertEqual(status.current?.modelID, small.id)
+        XCTAssertTrue(menu.modelTitles.last?.contains("preparing \(small.id)") == true)
+        XCTAssertEqual(switcher.model.id, base.id, "the active model serves presses while preparing")
+
+        smallGate.open()
+        await waitFor("small active") { switcher.model.id == small.id && status.current == nil }
+        XCTAssertEqual(menu.modelTitles.last, small.id)
+    }
+
+    func testStartupReportsPreparingAndClearsOnReady() async {
+        let base = model("whisper-base.en")
+        let log = EngineLog()
+        let gate = Gate()
+        let engine = MockEngine(
+            modelID: base.id,
+            name: "base",
+            log: log,
+            reportsDownloaded: true,
+            gate: gate
+        )
+        let menu = FakeMenu()
+        let status = ModelLoadStatus()
+        var ready = 0
+
+        let switcher = ModelSwitcher(
+            model: base,
+            transcriber: engine,
+            menuBar: menu,
+            status: status,
+            engineFactory: engines(engine),
+            retryDelay: 0.001,
+            prepareGrace: 0.005,
+            prepareTick: 0.005
+        )
+        switcher.onFirstReady = { ready += 1 }
+        switcher.start()
+
+        await waitFor("startup preparing status") {
+            guard status.current?.modelID == base.id else { return false }
+            if case .preparing = status.current?.phase { return true }
+            return false
+        }
+        XCTAssertEqual(ready, 0)
+        XCTAssertTrue(menu.modelTitles.last?.contains("preparing \(base.id)") == true)
+
+        gate.open()
+        await waitFor("base ready") { switcher.model.id == base.id && ready == 1 && status.current == nil }
+        XCTAssertEqual(menu.modelTitles.last, base.id)
+    }
+
     func testStartupFailureRetriesThenStartsHotkeyOnFirstReady() async {
         let base = model("whisper-base.en")
         let log = EngineLog()
@@ -307,18 +397,21 @@ private actor MockEngine: LoadableTranscriber {
     private let log: EngineLog
     private let gate: Gate?
     private let failuresBeforeSuccess: Int
+    private let reportsDownloaded: Bool
     private var attempts = 0
 
     init(
         modelID: String,
         name: String,
         log: EngineLog,
+        reportsDownloaded: Bool = false,
         gate: Gate? = nil,
         failuresBeforeSuccess: Int = 0
     ) {
         self.modelID = modelID
         self.name = name
         self.log = log
+        self.reportsDownloaded = reportsDownloaded
         self.gate = gate
         self.failuresBeforeSuccess = failuresBeforeSuccess
     }
@@ -326,6 +419,7 @@ private actor MockEngine: LoadableTranscriber {
     func warmUp(progress: (@Sendable (Double) -> Void)?) async throws {
         await log.append(.loading(name))
         attempts += 1
+        if reportsDownloaded { progress?(1) }
         if let gate { await gate.wait() }
         if attempts <= failuresBeforeSuccess {
             await log.append(.failed(name))
